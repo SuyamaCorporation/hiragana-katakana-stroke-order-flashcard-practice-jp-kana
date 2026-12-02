@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ひらがな・カタカナ フラッシュカード</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&family=Noto+Serif+JP:wght@700&display=swap');
+  body { font-family: 'Noto Sans JP', sans-serif; }
+  .kana-char { font-family: 'Noto Serif JP', serif; }
+  .card-container { perspective: 1000px; }
+  .card-inner { transition: transform 0.5s; transform-style: preserve-3d; position: relative; }
+  .card-inner.flipped { transform: rotateY(180deg); }
+  .card-front, .card-back {
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    border-radius: 1rem;
+  }
+  .card-back { transform: rotateY(180deg); }
+</style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen flex flex-col items-center py-6 px-4">
+  <h1 class="text-xl font-bold mb-4 text-pink-400 text-center">ひらがな・カタカナ フラッシュカード</h1>
+
+  <!-- モード切替 -->
+  <div class="flex gap-2 mb-4 flex-wrap justify-center">
+    <button class="mode-btn px-4 py-1 rounded text-sm font-bold bg-pink-700" data-mode="flash" aria-pressed="true">フラッシュカード</button>
+    <button class="mode-btn px-4 py-1 rounded text-sm font-bold bg-gray-700" data-mode="quiz" aria-pressed="false">4択クイズ</button>
+  </div>
+
+  <!-- フィルタ -->
+  <div class="flex gap-2 mb-4 flex-wrap justify-center text-xs">
+    <button class="filter-btn px-3 py-1 rounded bg-pink-800 font-bold" data-set="hira" aria-pressed="true">ひらがな</button>
+    <button class="filter-btn px-3 py-1 rounded bg-gray-700" data-set="kata" aria-pressed="false">カタカナ</button>
+    <button class="filter-btn px-3 py-1 rounded bg-gray-700" data-set="both" aria-pressed="false">両方</button>
+    <button id="btn-weak" class="px-3 py-1 rounded bg-yellow-800 text-xs" aria-label="苦手かなのみ出題">苦手のみ</button>
+    <button id="btn-shuffle" class="px-3 py-1 rounded bg-gray-700 text-xs" aria-label="シャッフル">🔀</button>
+  </div>
+
+  <!-- フラッシュカードモード -->
+  <div id="flash-mode" class="w-full max-w-xs space-y-4">
+    <div class="card-container w-full" style="height:200px;">
+      <div class="card-inner w-full h-full" id="card-inner-k">
+        <div class="card-front bg-gradient-to-br from-pink-800 to-pink-600 w-full h-full cursor-pointer"
+          id="card-front-k" role="button" tabindex="0" aria-label="かなカードをクリックして裏返す">
+          <div class="kana-char text-8xl font-bold text-white mb-1" id="card-kana">あ</div>
+          <div class="text-xs text-pink-200">クリックして裏返す</div>
+        </div>
+        <div class="card-back bg-gradient-to-br from-purple-800 to-purple-600 w-full h-full">
+          <div class="kana-char text-5xl font-bold text-white mb-1" id="card-kana-back">あ</div>
+          <div class="text-3xl font-bold text-purple-100 mb-1" id="card-romaji">a</div>
+          <div class="text-sm text-purple-200" id="card-type-info">ひらがな</div>
+          <div class="text-xs text-purple-300 mt-1" id="card-kata-pair"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex gap-3 justify-center items-center">
+      <button id="btn-prev-k" class="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded font-bold" aria-label="前のカード">◀</button>
+      <span class="text-sm text-gray-400" id="card-prog-k">1 / 46</span>
+      <button id="btn-next-k" class="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded font-bold" aria-label="次のカード">▶</button>
+    </div>
+
+    <div class="bg-gray-800 rounded-lg p-3 text-center">
+      <div class="text-sm text-gray-400 mb-1">正解率: <span class="text-pink-400 font-bold" id="k-accuracy">-%</span>
+        <span class="text-xs text-gray-500" id="k-score-detail">(0/0)</span>
+      </div>
+      <div class="flex gap-2 justify-center mt-1">
+        <button id="k-btn-correct" class="px-3 py-1 bg-green-700 hover:bg-green-600 rounded text-sm" aria-label="覚えた">✓ 覚えた</button>
+        <button id="k-btn-wrong" class="px-3 py-1 bg-red-700 hover:bg-red-600 rounded text-sm" aria-label="まだ">✗ まだ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4択クイズモード -->
+  <div id="quiz-mode" class="w-full max-w-xs space-y-4 hidden">
+    <div class="bg-gradient-to-br from-indigo-800 to-indigo-600 rounded-xl p-8 text-center">
+      <div class="kana-char text-8xl font-bold text-white mb-1" id="quiz-kana">あ</div>
+      <div class="text-xs text-indigo-200" id="quiz-question-label">このかなのローマ字読みは？</div>
+    </div>
+    <div class="grid grid-cols-2 gap-2" id="quiz-choices-k"></div>
+    <div class="text-center text-sm min-h-6" id="quiz-feedback-k" aria-live="assertive"></div>
+    <div class="bg-gray-800 rounded p-2 text-center text-xs">
+      <span class="text-gray-400">クイズ: </span>
+      <span class="text-indigo-400 font-bold" id="quiz-k-accuracy">-%</span>
+      <span class="text-gray-500" id="quiz-k-detail"> (0/0)</span>
+    </div>
+  </div>
+
+  <!-- かな一覧 -->
+  <div class="mt-6 w-full max-w-sm">
+    <div class="text-xs text-gray-400 mb-2">かな一覧</div>
+    <div id="kana-grid" class="grid grid-cols-10 gap-1"></div>
+  </div>
+
+<script>
+const hiraData = [
+  ['あ','a'],['い','i'],['う','u'],['え','e'],['お','o'],
+  ['か','ka'],['き','ki'],['く','ku'],['け','ke'],['こ','ko'],
+  ['さ','sa'],['し','shi'],['す','su'],['せ','se'],['そ','so'],
+  ['た','ta'],['ち','chi'],['つ','tsu'],['て','te'],['と','to'],
+  ['な','na'],['に','ni'],['ぬ','nu'],['ね','ne'],['の','no'],
+  ['は','ha'],['ひ','hi'],['ふ','fu'],['へ','he'],['ほ','ho'],
+  ['ま','ma'],['み','mi'],['む','mu'],['め','me'],['も','mo'],
+  ['や','ya'],['ゆ','yu'],['よ','yo'],
+  ['ら','ra'],['り','ri'],['る','ru'],['れ','re'],['ろ','ro'],
+  ['わ','wa'],['を','wo'],['ん','n'],
+];
+const kataData = [
+  ['ア','a'],['イ','i'],['ウ','u'],['エ','e'],['オ','o'],
+  ['カ','ka'],['キ','ki'],['ク','ku'],['ケ','ke'],['コ','ko'],
+  ['サ','sa'],['シ','shi'],['ス','su'],['セ','se'],['ソ','so'],
+  ['タ','ta'],['チ','chi'],['ツ','tsu'],['テ','te'],['ト','to'],
+  ['ナ','na'],['ニ','ni'],['ヌ','nu'],['ネ','ne'],['ノ','no'],
+  ['ハ','ha'],['ヒ','hi'],['フ','fu'],['ヘ','he'],['ホ','ho'],
+  ['マ','ma'],['ミ','mi'],['ム','mu'],['メ','me'],['モ','mo'],
+  ['ヤ','ya'],['ユ','yu'],['ヨ','yo'],
+  ['ラ','ra'],['リ','ri'],['ル','ru'],['レ','re'],['ロ','ro'],
+  ['ワ','wa'],['ヲ','wo'],['ン','n'],
+];
+
+// Build lookup
+const hiraToKata = {};
+hiraData.forEach((h,i) => { if (kataData[i]) hiraToKata[h[0]] = kataData[i][0]; });
+
+let scores = JSON.parse(localStorage.getItem('kana_scores') || '{}');
+let currentSet = 'hira';
+let deck = [];
+let deckIdx = 0;
+let currentMode = 'flash';
+let quizKCorrect = 0, quizKTotal = 0;
+
+function saveScores() { localStorage.setItem('kana_scores', JSON.stringify(scores)); }
+
+function getScore(char) { return scores[char] || {c:0,t:0}; }
+
+function getDeck(set, weakOnly) {
+  let data = [];
+  if (set === 'hira' || set === 'both') {
+    hiraData.forEach(([k,r]) => data.push({kana:k, romaji:r, type:'ひらがな'}));
+  }
+  if (set === 'kata' || set === 'both') {
+    kataData.forEach(([k,r]) => data.push({kana:k, romaji:r, type:'カタカナ'}));
+  }
+  if (weakOnly) {
+    const weak = data.filter(d => {
+      const s = getScore(d.kana);
+      return s.t === 0 || (s.t > 0 && s.c / s.t < 0.7);
+    });
+    return weak.length > 0 ? weak : data;
+  }
+  return data;
+}
+
+function shuffle(arr) {
+  for (let i = arr.length-1; i > 0; i--) {
+    const j = Math.floor(Math.random()*(i+1));
+    [arr[i],arr[j]] = [arr[j],arr[i]];
+  }
+  return arr;
+}
+
+function updateCardDisplay() {
+  if (deck.length === 0) return;
+  const item = deck[deckIdx];
+  document.getElementById('card-inner-k').classList.remove('flipped');
+  document.getElementById('card-kana').textContent = item.kana;
+  document.getElementById('card-kana-back').textContent = item.kana;
+  document.getElementById('card-romaji').textContent = item.romaji;
+  document.getElementById('card-type-info').textContent = item.type;
+  const pair = item.type === 'ひらがな' ? 'カタカナ: ' + (hiraToKata[item.kana] || '-') : '';
+  document.getElementById('card-kata-pair').textContent = pair;
+  document.getElementById('card-prog-k').textContent = (deckIdx+1) + ' / ' + deck.length;
+  updateKanaAccuracy();
+  renderKanaGrid();
+}
+
+function updateKanaAccuracy() {
+  let tc = 0, tt = 0;
+  Object.values(scores).forEach(s => { tc += s.c; tt += s.t; });
+  const pct = tt > 0 ? Math.round(tc/tt*100) : null;
+  document.getElementById('k-accuracy').textContent = pct !== null ? pct + '%' : '-%';
+  document.getElementById('k-score-detail').textContent = '(' + tc + '/' + tt + ')';
+}
+
+document.getElementById('card-front-k').addEventListener('click', () => {
+  document.getElementById('card-inner-k').classList.toggle('flipped');
+});
+document.getElementById('card-front-k').addEventListener('keydown', e => {
+  if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); document.getElementById('card-inner-k').classList.toggle('flipped'); }
+});
+
+document.getElementById('btn-next-k').addEventListener('click', () => {
+  deckIdx = (deckIdx+1) % deck.length;
+  updateCardDisplay();
+});
+document.getElementById('btn-prev-k').addEventListener('click', () => {
+  deckIdx = (deckIdx-1+deck.length) % deck.length;
+  updateCardDisplay();
+});
+
+document.getElementById('k-btn-correct').addEventListener('click', () => {
+  const item = deck[deckIdx];
+  if (!scores[item.kana]) scores[item.kana] = {c:0,t:0};
+  scores[item.kana].c++;
+  scores[item.kana].t++;
+  saveScores();
+  deckIdx = (deckIdx+1) % deck.length;
+  updateCardDisplay();
+});
+document.getElementById('k-btn-wrong').addEventListener('click', () => {
+  const item = deck[deckIdx];
+  if (!scores[item.kana]) scores[item.kana] = {c:0,t:0};
+  scores[item.kana].t++;
+  saveScores();
+  deckIdx = (deckIdx+1) % deck.length;
+  updateCardDisplay();
+});
+
+document.getElementById('btn-shuffle').addEventListener('click', () => {
+  deck = shuffle(getDeck(currentSet, false));
+  deckIdx = 0;
+  updateCardDisplay();
+  if (currentMode === 'quiz') generateKanaQuiz();
+});
+
+document.getElementById('btn-weak').addEventListener('click', () => {
+  deck = getDeck(currentSet, true);
+  deckIdx = 0;
+  updateCardDisplay();
+  if (currentMode === 'quiz') generateKanaQuiz();
+});
+
+document.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    currentSet = btn.dataset.set;
+    document.querySelectorAll('.filter-btn').forEach(b => {
+      b.className = 'filter-btn px-3 py-1 rounded text-xs ' + (b === btn ? 'bg-pink-800 font-bold' : 'bg-gray-700');
+      b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+    });
+    deck = shuffle(getDeck(currentSet, false));
+    deckIdx = 0;
+    updateCardDisplay();
+    if (currentMode === 'quiz') generateKanaQuiz();
+  });
+});
+
+document.querySelectorAll('.mode-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    currentMode = btn.dataset.mode;
+    document.querySelectorAll('.mode-btn').forEach(b => {
+      b.className = 'mode-btn px-4 py-1 rounded text-sm font-bold ' + (b === btn ? 'bg-pink-700' : 'bg-gray-700');
+      b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+    });
+    document.getElementById('flash-mode').classList.toggle('hidden', currentMode !== 'flash');
+    document.getElementById('quiz-mode').classList.toggle('hidden', currentMode !== 'quiz');
+    if (currentMode === 'quiz') generateKanaQuiz();
+  });
+});
+
+function generateKanaQuiz() {
+  const pool = getDeck(currentSet, false);
+  if (pool.length < 4) return;
+  const shuffled = shuffle([...pool]);
+  const correct = shuffled[0];
+  const wrong = shuffled.slice(1,4);
+  document.getElementById('quiz-kana').textContent = correct.kana;
+  document.getElementById('quiz-feedback-k').textContent = '';
+
+  const choices = shuffle([correct, ...wrong]);
+  const container = document.getElementById('quiz-choices-k');
+  container.innerHTML = '';
+  choices.forEach(item => {
+    const btn = document.createElement('button');
+    btn.textContent = item.romaji;
+    btn.className = 'py-2 px-3 bg-gray-700 hover:bg-gray-600 rounded text-sm font-bold transition';
+    btn.setAttribute('aria-label', item.romaji + 'を選択');
+    btn.addEventListener('click', () => {
+      quizKTotal++;
+      const fb = document.getElementById('quiz-feedback-k');
+      if (!scores[correct.kana]) scores[correct.kana] = {c:0,t:0};
+      scores[correct.kana].t++;
+      if (item.kana === correct.kana) {
+        quizKCorrect++;
+        scores[correct.kana].c++;
+        btn.className = 'py-2 px-3 bg-green-700 rounded text-sm font-bold';
+        fb.className = 'text-center text-sm text-green-400';
+        fb.textContent = '✓ 正解！ ' + correct.kana + ' = ' + correct.romaji;
+      } else {
+        btn.className = 'py-2 px-3 bg-red-700 rounded text-sm font-bold';
+        fb.className = 'text-center text-sm text-red-400';
+        fb.textContent = '✗ 不正解。正解: ' + correct.romaji;
+      }
+      saveScores();
+      document.getElementById('quiz-k-accuracy').textContent = Math.round(quizKCorrect/quizKTotal*100) + '%';
+      document.getElementById('quiz-k-detail').textContent = ' (' + quizKCorrect + '/' + quizKTotal + ')';
+      Array.from(container.querySelectorAll('button')).forEach(b => b.disabled = true);
+      setTimeout(generateKanaQuiz, 1200);
+    });
+    container.appendChild(btn);
+  });
+}
+
+function renderKanaGrid() {
+  const grid = document.getElementById('kana-grid');
+  grid.innerHTML = '';
+  const pool = getDeck(currentSet, false);
+  const current = deck[deckIdx]?.kana;
+  pool.forEach(item => {
+    const cell = document.createElement('div');
+    cell.className = 'kana-char text-center text-xs rounded py-1 cursor-pointer ' +
+      (item.kana === current ? 'bg-pink-700 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700');
+    const s = getScore(item.kana);
+    if (s.t > 0) {
+      const acc = s.c / s.t;
+      if (acc >= 0.8) cell.classList.add('border', 'border-green-600');
+      else if (acc < 0.5) cell.classList.add('border', 'border-red-700');
+    }
+    cell.setAttribute('title', item.kana + ' = ' + item.romaji);
+    cell.textContent = item.kana;
+    grid.appendChild(cell);
+  });
+}
+
+// keyboard
+document.addEventListener('keydown', e => {
+  if (currentMode !== 'flash') return;
+  if (e.target !== document.body) return;
+  if (e.code === 'ArrowRight') { deckIdx=(deckIdx+1)%deck.length; updateCardDisplay(); }
+  if (e.code === 'ArrowLeft') { deckIdx=(deckIdx-1+deck.length)%deck.length; updateCardDisplay(); }
+  if (e.code === 'Space') { e.preventDefault(); document.getElementById('card-inner-k').classList.toggle('flipped'); }
+});
+
+deck = shuffle(hiraData.map(([k,r]) => ({kana:k,romaji:r,type:'ひらがな'})));
+deckIdx = 0;
+updateCardDisplay();
+</script>
+</body>
+</html>
